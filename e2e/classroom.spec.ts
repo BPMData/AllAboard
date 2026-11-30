@@ -1178,3 +1178,88 @@ test.describe('room name display', () => {
     await expect(chip).toContainText(`Room: ${room}`);
   });
 });
+
+test.describe('navigation, responsiveness, and offline resilience', () => {
+  test('browser Back returns from a room to the previous room and then to the Lobby', async ({ page }) => {
+    const roomA = uniqueRoom('back-a');
+    const roomB = uniqueRoom('back-b');
+    await page.goto('/');
+    await page.getByLabel('Your Display Name').fill('Alex');
+    await page.getByLabel('Room Code').fill(roomA);
+    await page.getByRole('button', { name: 'Join Classroom' }).click();
+    await expect(page.locator('.konvajs-content').first()).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`room=${roomA}`));
+
+    // Switch to roomB from the chat sidebar
+    await page.getByTitle('Click to enter a different room code').click();
+    const roomInput = page.getByLabel('Room code');
+    await roomInput.fill(roomB);
+    await roomInput.press('Enter');
+    await expect(page).toHaveURL(new RegExp(`room=${roomB}`));
+
+    // First Back returns to roomA inside the app
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`room=${roomA}`));
+    await expect(page.locator('.konvajs-content').first()).toBeVisible();
+
+    // Second Back returns to the Lobby
+    await page.goBack();
+    await expect(page.getByRole('button', { name: 'Join Classroom' })).toBeVisible();
+    expect(new URL(page.url()).searchParams.get('room')).toBeNull();
+  });
+
+  test('Lobby stays scrollable and Join Classroom is unobscured at 200% zoom with Teacher PIN open', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ viewport: { width: 640, height: 400 }, deviceScaleFactor: 2 });
+    const page = await context.newPage();
+    await page.goto('/');
+    await page.getByLabel('Your Display Name').fill('Ms T');
+    await page.getByText('Instructor? Set or enter a room Teacher PIN').click();
+
+    const joinBtn = page.getByRole('button', { name: 'Join Classroom' });
+    await joinBtn.scrollIntoViewIfNeeded();
+    const joinBox = await joinBtn.boundingBox();
+    const helpBox = await page.getByRole('button', { name: 'Something not working?' }).boundingBox();
+    expect(joinBox).not.toBeNull();
+    expect(helpBox).not.toBeNull();
+    expect(helpBox!.y).toBeGreaterThanOrEqual(joinBox!.y + joinBox!.height - 1);
+
+    await joinBtn.click();
+    await expect(page.locator('.konvajs-content').first()).toBeVisible();
+    await context.close();
+  });
+
+  test('phone chat opens as an overlay without crushing the canvas', async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 375, height: 812 } });
+    const page = await context.newPage();
+    await joinRoom(page, uniqueRoom('phone-overlay'), 'Alex');
+
+    const stage = page.locator('.konvajs-content canvas').first();
+    const beforeWidth = (await stage.boundingBox())!.width;
+    expect(beforeWidth).toBe(375);
+
+    await page.getByRole('button', { name: 'Show chat sidebar' }).click();
+    const sidebar = page.getByLabel('Class chat sidebar');
+    await expect(sidebar).toBeVisible();
+    expect(Math.round((await sidebar.boundingBox())!.width)).toBe(375);
+    expect(Math.round((await stage.boundingBox())!.width)).toBe(375);
+
+    await page.getByRole('button', { name: 'Hide chat sidebar' }).click();
+    await expect(sidebar).toHaveCount(0);
+    await context.close();
+  });
+
+  test('shows a live reconnecting banner when offline and clears it when back online', async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const page = await context.newPage();
+    await joinRoom(page, uniqueRoom('offline'), 'Alex');
+
+    await context.setOffline(true);
+    await expect(page.getByRole('status')).toContainText(/Connection lost/i);
+
+    await context.setOffline(false);
+    await expect(page.getByRole('status')).toHaveCount(0);
+    await context.close();
+  });
+});

@@ -23,7 +23,6 @@ import {
   Eye,
   EyeOff,
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../lib/utils';
 import { MIN_CHAT_WIDTH, clampChatWidth, getMaxChatWidth } from '../lib/chatSidebar';
 import { normalizeRoomCode, sanitizeRoomCodeDraft } from '../lib/roomCode';
@@ -61,6 +60,7 @@ interface ChatProps {
   onTeacherUnbanUser?: (targetUserId: string) => void;
   onTeacherClearStatus: (targetUserId?: string) => void;
   width: number;
+  isOverlayDrawer?: boolean;
   onWidthChange: (nextWidth: number) => void;
   onResetWidth: () => void;
   onHideChat: () => void;
@@ -115,6 +115,7 @@ export default function Chat({
   onTeacherUnbanUser,
   onTeacherClearStatus,
   width,
+  isOverlayDrawer = false,
   onWidthChange,
   onResetWidth,
   onHideChat,
@@ -334,7 +335,7 @@ export default function Chat({
   return (
     <aside
       aria-label="Class chat sidebar"
-      style={{ width: `${width}px` }}
+      style={{ width: isOverlayDrawer ? '100%' : `${width}px` }}
       className="relative flex flex-col h-full bg-slate-50 border-r border-[#CBD5E1] shrink-0 select-text"
     >
       {/* Top Studio Header, Room Switcher & PIN-Protected Teacher Control */}
@@ -402,6 +403,7 @@ export default function Chat({
             <form onSubmit={handleRoomSubmit} className="flex items-center gap-1 flex-1 min-w-0">
               <input
                 type="text"
+                aria-label="Room code"
                 value={roomDraft}
                 onChange={(e) => setRoomDraft(sanitizeRoomCodeDraft(e.target.value))}
                 onKeyDown={(e) => {
@@ -672,67 +674,59 @@ export default function Chat({
                 </p>
               </div>
             ) : (
-              <AnimatePresence initial={false}>
-                {messages.map((msg) => {
-                  const resolvedColor = msg.userColor || getUserColor(msg.userId);
-                  const isMe = msg.userId === userId;
+              messages.map((msg) => {
+                const resolvedColor = msg.userColor || getUserColor(msg.userId);
+                const isMe = msg.userId === userId;
 
-                  return (
-                    <motion.div
-                      key={msg.id}
-                      initial={{ opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.14 }}
-                      className="group flex flex-col items-start"
-                    >
-                      <div className="flex items-center gap-1.5 mb-1 px-0.5 text-xs w-full">
-                        <span
-                          className="w-2 h-2 rounded-[2px] shrink-0"
-                          style={{ backgroundColor: resolvedColor }}
-                          aria-hidden="true"
-                        />
-                        <span
-                          className="font-display font-semibold text-xs truncate min-w-0"
-                          style={{ color: resolvedColor }}
-                        >
-                          {msg.userName}
-                        </span>
-                        {msg.isTeacher && (
-                          <span className="text-[11px] text-amber-700 font-medium shrink-0">· Teacher</span>
-                        )}
-                        {isMe && <span className="text-[11px] text-slate-400 shrink-0">· You</span>}
-                        <span className="text-[11px] text-slate-400 font-mono tabular-nums ml-auto shrink-0">
-                          {new Date(msg.timestamp).toLocaleTimeString([], {
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })}
-                        </span>
-                        {isTeacher && onTeacherDeleteMessage && (
-                          <button
-                            type="button"
-                            onClick={() => onTeacherDeleteMessage(msg.id)}
-                            className="p-0.5 text-slate-400 hover:text-red-600 rounded-[2px] transition-colors cursor-pointer shrink-0"
-                            title="Delete chat message"
-                            aria-label={`Delete message from ${msg.userName}`}
-                          >
-                            <Trash2 size={12} />
-                          </button>
-                        )}
-                      </div>
-                      <div
-                        className={cn(
-                          'w-full px-3 py-2 rounded-[3px] text-sm leading-relaxed border break-words',
-                          isMe
-                            ? 'bg-brand-50/75 border-brand-200 text-slate-900'
-                            : 'bg-white border-[#CBD5E1] text-slate-800'
-                        )}
+                return (
+                  <div key={msg.id} className="group flex flex-col items-start">
+                    <div className="flex items-center gap-1.5 mb-1 px-0.5 text-xs w-full">
+                      <span
+                        className="w-2 h-2 rounded-[2px] shrink-0"
+                        style={{ backgroundColor: resolvedColor }}
+                        aria-hidden="true"
+                      />
+                      <span
+                        className="font-display font-semibold text-xs truncate min-w-0"
+                        style={{ color: resolvedColor }}
                       >
-                        {msg.text}
-                      </div>
-                    </motion.div>
-                  );
-                })}
-              </AnimatePresence>
+                        {msg.userName}
+                      </span>
+                      {msg.isTeacher && (
+                        <span className="text-[11px] text-amber-700 font-medium shrink-0">· Teacher</span>
+                      )}
+                      {isMe && <span className="text-[11px] text-slate-400 shrink-0">· You</span>}
+                      <span className="text-[11px] text-slate-400 font-mono tabular-nums ml-auto shrink-0">
+                        {new Date(msg.timestamp).toLocaleTimeString([], {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </span>
+                      {isTeacher && onTeacherDeleteMessage && (
+                        <button
+                          type="button"
+                          onClick={() => onTeacherDeleteMessage(msg.id)}
+                          className="p-0.5 text-slate-400 hover:text-red-600 rounded-[2px] transition-colors cursor-pointer shrink-0"
+                          title="Delete chat message"
+                          aria-label={`Delete message from ${msg.userName}`}
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      )}
+                    </div>
+                    <div
+                      className={cn(
+                        'w-full px-3 py-2 rounded-[3px] text-sm leading-relaxed border break-words',
+                        isMe
+                          ? 'bg-brand-50/75 border-brand-200 text-slate-900'
+                          : 'bg-white border-[#CBD5E1] text-slate-800'
+                      )}
+                    >
+                      {msg.text}
+                    </div>
+                  </div>
+                );
+              })
             )}
           </div>
 
@@ -740,6 +734,7 @@ export default function Chat({
             <div className="relative flex items-center">
               <input
                 type="text"
+                aria-label="Message the class"
                 value={inputText}
                 onChange={(e) => setInputText(e.target.value)}
                 placeholder="Message the class..."
@@ -804,6 +799,7 @@ export default function Chat({
                       >
                         <input
                           type="text"
+                          aria-label="New display name"
                           value={teacherRenameDraft}
                           onChange={(e) => setTeacherRenameDraft(e.target.value)}
                           placeholder="New name..."
@@ -1033,6 +1029,7 @@ export default function Chat({
           <form onSubmit={handleSaveName} className="flex items-center gap-1.5">
             <input
               type="text"
+              aria-label="Display name"
               value={nameDraft}
               onChange={(e) => setNameDraft(e.target.value)}
               className="flex-1 px-2.5 py-1 bg-white border border-[#CBD5E1] rounded-[2px] text-xs text-slate-900 focus:outline-none focus:border-brand-500"
@@ -1079,39 +1076,41 @@ export default function Chat({
       </div>
 
       {/* Right-Edge Drag & Keyboard Resize Handle */}
-      <div
-        role="separator"
-        aria-orientation="vertical"
-        aria-label="Resize chat sidebar"
-        aria-valuemin={MIN_CHAT_WIDTH}
-        aria-valuemax={getMaxChatWidth(typeof window !== 'undefined' ? window.innerWidth : undefined)}
-        aria-valuenow={width}
-        tabIndex={0}
-        onPointerDown={handleResizePointerDown}
-        onDoubleClick={onResetWidth}
-        onKeyDown={handleResizeKeyDown}
-        title="Drag to resize chat sidebar (double-click to reset)"
-        className={cn(
-          'group absolute top-0 right-0 bottom-0 w-2 translate-x-1/2 z-30 cursor-col-resize flex items-center justify-center touch-none focus:outline-none',
-          isResizing && 'z-40'
-        )}
-      >
+      {!isOverlayDrawer && (
         <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize chat sidebar"
+          aria-valuemin={MIN_CHAT_WIDTH}
+          aria-valuemax={getMaxChatWidth(typeof window !== 'undefined' ? window.innerWidth : undefined)}
+          aria-valuenow={width}
+          tabIndex={0}
+          onPointerDown={handleResizePointerDown}
+          onDoubleClick={onResetWidth}
+          onKeyDown={handleResizeKeyDown}
+          title="Drag to resize chat sidebar (double-click to reset)"
           className={cn(
-            'w-0.5 h-full transition-colors',
-            isResizing ? 'bg-brand-600' : 'bg-transparent group-hover:bg-brand-400 group-focus-visible:bg-brand-500'
+            'group absolute top-0 right-0 bottom-0 w-2 translate-x-1/2 z-30 cursor-col-resize flex items-center justify-center touch-none focus:outline-none',
+            isResizing && 'z-40'
           )}
-        />
-        <div
-          aria-hidden="true"
-          className={cn(
-            'absolute top-1/2 -translate-y-1/2 w-1 h-8 rounded-full transition-all',
-            isResizing
-              ? 'bg-brand-600 opacity-100 scale-y-110'
-              : 'bg-slate-400/80 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100'
-          )}
-        />
-      </div>
+        >
+          <div
+            className={cn(
+              'w-0.5 h-full transition-colors',
+              isResizing ? 'bg-brand-600' : 'bg-transparent group-hover:bg-brand-400 group-focus-visible:bg-brand-500'
+            )}
+          />
+          <div
+            aria-hidden="true"
+            className={cn(
+              'absolute top-1/2 -translate-y-1/2 w-1 h-8 rounded-full transition-[transform,opacity]',
+              isResizing
+                ? 'bg-brand-600 opacity-100 scale-y-110'
+                : 'bg-slate-400/80 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100'
+            )}
+          />
+        </div>
+      )}
     </aside>
   );
 }

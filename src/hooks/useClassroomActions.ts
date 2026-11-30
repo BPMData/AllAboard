@@ -1,6 +1,6 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import type { LessonResponse } from '../components/LessonPackModals';
-import { STORAGE_KEYS, generateFreshRoomCode } from '../lib/identity';
+import { STORAGE_KEYS, generateFreshRoomCode, getInitialRoomId } from '../lib/identity';
 import type { LessonRequestEvent } from '../lib/lessonPack';
 import { describeUserAgent, type ReportDiagnostics } from '../lib/problemReport';
 import { normalizeRoomCode } from '../lib/roomCode';
@@ -76,6 +76,7 @@ export interface ClassroomRoomSetters {
   setPendingPurgePrompt: Setter<PurgePrompt | null>;
   setIsPurgingContributions: Setter<boolean>;
   setRoomId: Setter<string>;
+  setLiveRoomId?: Setter<string>;
   setIsJoined: Setter<boolean>;
   setUserName: Setter<string>;
   setHasEditedLobbyRoom: Setter<boolean>;
@@ -139,6 +140,7 @@ export function useClassroomActions({ connection, roomState, roomSetters, lobby 
     setPendingPurgePrompt,
     setIsPurgingContributions,
     setRoomId,
+    setLiveRoomId,
     setIsJoined,
     setUserName,
     setHasEditedLobbyRoom,
@@ -405,8 +407,26 @@ export function useClassroomActions({ connection, roomState, roomSetters, lobby 
     [socket]
   );
 
+  const pushRoomHistory = useCallback((joined: boolean, targetRoomId: string) => {
+    if (typeof window === 'undefined') return;
+    try {
+      const url = new URL(window.location.href);
+      if (targetRoomId === 'main') {
+        url.searchParams.delete('room');
+      } else {
+        url.searchParams.set('room', targetRoomId);
+      }
+      window.history.pushState({ allaboard: { joined, roomId: targetRoomId } }, '', url.toString());
+    } catch {
+      // Ignore history errors
+    }
+  }, []);
+
   const performSwitchRoom = useCallback(
-    (cleanedRoomId: string) => {
+    (cleanedRoomId: string, opts?: { fromHistory?: boolean }) => {
+      if (isJoinedRef.current && !opts?.fromHistory) {
+        pushRoomHistory(true, cleanedRoomId);
+      }
       setRemoteCursors({});
       setIsTeacher(false);
       setIsNameLocked(false);
@@ -426,6 +446,7 @@ export function useClassroomActions({ connection, roomState, roomSetters, lobby 
     [
       setRemoteCursors,
       isJoinedRef,
+      pushRoomHistory,
       setIsTeacher,
       setKickNotice,
       setIsNameLocked,
@@ -537,20 +558,47 @@ export function useClassroomActions({ connection, roomState, roomSetters, lobby 
     [performSwitchRoom]
   );
 
+  const leaveRoomInternal = useCallback(
+    (opts?: { fromHistory?: boolean; nextRoomId?: string }) => {
+      if (!opts?.fromHistory) {
+        pushRoomHistory(false, effectiveRoomId);
+      }
+      setIsJoined(false);
+      setIsTeacher(false);
+      setPendingPurgePrompt(null);
+      if (opts?.nextRoomId !== undefined) {
+        setRoomId(opts.nextRoomId);
+        setLiveRoomId?.(opts.nextRoomId);
+        setHasEditedLobbyRoom(false);
+      }
+      try {
+        localStorage.removeItem(STORAGE_KEYS.IS_JOINED);
+        sessionStorage.removeItem(STORAGE_KEYS.JOINED_ROOM_SESSION);
+      } catch {
+        // Ignore
+      }
+    },
+    [
+      effectiveRoomId,
+      pushRoomHistory,
+      setHasEditedLobbyRoom,
+      setIsJoined,
+      setIsTeacher,
+      setLiveRoomId,
+      setPendingPurgePrompt,
+      setRoomId,
+    ]
+  );
+
   const handleLeaveRoom = useCallback(() => {
-    setIsJoined(false);
-    setIsTeacher(false);
-    setPendingPurgePrompt(null);
-    try {
-      localStorage.removeItem(STORAGE_KEYS.IS_JOINED);
-      sessionStorage.removeItem(STORAGE_KEYS.JOINED_ROOM_SESSION);
-    } catch {
-      // Ignore
-    }
-  }, [setIsJoined, setIsTeacher, setPendingPurgePrompt]);
+    leaveRoomInternal();
+  }, [leaveRoomInternal]);
 
   const performLobbyJoin = useCallback(
-    (targetRoomId: string, trimmedName: string, cleanPin: string) => {
+    (targetRoomId: string, trimmedName: string, cleanPin: string, opts?: { fromHistory?: boolean }) => {
+      if (!opts?.fromHistory) {
+        pushRoomHistory(true, targetRoomId);
+      }
       setKickNotice(null);
       if (roomId !== targetRoomId) {
         setRoomId(targetRoomId);
@@ -587,6 +635,7 @@ export function useClassroomActions({ connection, roomState, roomSetters, lobby 
       setIsJoined(true);
     },
     [
+      pushRoomHistory,
       roomId,
       liveRoomId,
       socket,
@@ -600,6 +649,35 @@ export function useClassroomActions({ connection, roomState, roomSetters, lobby 
       setIsJoined,
       setRoomId,
     ]
+  );
+
+  const handlePopStateNavigation = useCallback(
+    (navState?: { joined?: boolean; roomId?: string } | null) => {
+      const targetRoom = normalizeRoomCode(navState?.roomId ?? getInitialRoomId());
+      if (!navState?.joined) {
+        leaveRoomInternal({ fromHistory: true, nextRoomId: targetRoom });
+        return;
+      }
+      if (isJoinedRef.current) {
+        if (targetRoom !== effectiveRoomId) {
+          performSwitchRoom(targetRoom, { fromHistory: true });
+        }
+        return;
+      }
+      const trimmed = userName.trim();
+      if (trimmed) {
+        let savedPin = '';
+        try {
+          savedPin = localStorage.getItem(STORAGE_KEYS.TEACHER_PIN_PREFIX + targetRoom) || '';
+        } catch {
+          savedPin = '';
+        }
+        performLobbyJoin(targetRoom, trimmed, savedPin, { fromHistory: true });
+      } else {
+        setRoomId(targetRoom);
+      }
+    },
+    [effectiveRoomId, isJoinedRef, leaveRoomInternal, performLobbyJoin, performSwitchRoom, setRoomId, userName]
   );
 
   const handleSwitchRoom = useCallback(
@@ -992,6 +1070,7 @@ export function useClassroomActions({ connection, roomState, roomSetters, lobby 
     handleStepDownTeacher,
     problemReport,
     handleLeaveRoom,
+    handlePopStateNavigation,
     handleSwitchRoom,
     handleCreateNewRoom,
     handleJoin,

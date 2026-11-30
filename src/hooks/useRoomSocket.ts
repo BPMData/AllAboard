@@ -94,6 +94,7 @@ export function useRoomSocket({
   setRemoteCursors,
 }: RoomSocketOptions) {
   const [socket, setSocket] = useState<AppSocket | null>(null);
+  const [connectionState, setConnectionState] = useState<'connecting' | 'connected' | 'reconnecting'>('connecting');
   const outgoingInkRef = useRef<PointQueue | null>(null);
   const seenChatIdsRef = useRef<Set<string>>(new Set());
   // Read through a ref: roomId follows the Room Code box (every keystroke in the lobby), and listing it below would
@@ -101,6 +102,7 @@ export function useRoomSocket({
   const roomIdRef = useRef(roomId);
   roomIdRef.current = roomId;
   useEffect(() => {
+    setConnectionState(typeof navigator !== 'undefined' && navigator.onLine === false ? 'reconnecting' : 'connecting');
     const newSocket: AppSocket = io({
       reconnection: true,
       reconnectionAttempts: Infinity,
@@ -108,6 +110,21 @@ export function useRoomSocket({
       reconnectionDelayMax: 5000,
     });
     setSocket(newSocket);
+
+    const handleOffline = () => setConnectionState('reconnecting');
+    const handleOnline = () => {
+      if (newSocket.connected) setConnectionState('connected');
+      else newSocket.connect();
+    };
+    window.addEventListener('offline', handleOffline);
+    window.addEventListener('online', handleOnline);
+
+    newSocket.on('disconnect', () => {
+      setConnectionState('reconnecting');
+    });
+    newSocket.on('connect_error', () => {
+      setConnectionState('reconnecting');
+    });
 
     const outgoingInk = createPointQueue((batches) => {
       for (const b of batches) {
@@ -148,6 +165,7 @@ export function useRoomSocket({
     });
 
     newSocket.on('connect', () => {
+      setConnectionState('connected');
       let savedName = userNameRef.current;
       let savedJoined = isJoinedRef.current;
       let savedPin: string | undefined;
@@ -683,6 +701,8 @@ export function useRoomSocket({
     });
 
     return () => {
+      window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('online', handleOnline);
       outgoingInk.flush();
       if (outgoingInkRef.current === outgoingInk) outgoingInkRef.current = null;
       incomingInk.clear();
@@ -747,5 +767,5 @@ export function useRoomSocket({
     outgoingInkRef.current?.add(boardId, id, points);
   }, []);
   const flushOutgoingPoints = useCallback(() => outgoingInkRef.current?.flush(), []);
-  return { socket, emitDrawing, enqueueOutgoingPoints, flushOutgoingPoints };
+  return { socket, connectionState, emitDrawing, enqueueOutgoingPoints, flushOutgoingPoints };
 }

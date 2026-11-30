@@ -198,9 +198,9 @@ export function CanvasToolbar({
     <>
       <div
         data-keep-note="true"
-        className="oh-chrome-bar px-3 py-1.5 border-b border-[#CBD5E1] flex flex-col gap-1.5 z-20"
+        className="oh-chrome-bar px-2.5 py-1 border-b border-[#CBD5E1] flex flex-col gap-1 z-20"
       >
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
           {isChatHidden && onShowChat && (
             <div className="flex items-center gap-1.5 shrink-0">
               <img
@@ -714,7 +714,7 @@ export function CanvasToolbar({
             <div className="flex-1" />
 
             {/* Personal Actions, JSON Room Save & PNG Export */}
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1">
               <button
                 type="button"
                 disabled={!canDraw}
@@ -722,10 +722,10 @@ export function CanvasToolbar({
                   if (editingNote) commitEditingNote();
                   performUndo();
                 }}
-                className="flex items-center gap-1 px-2 py-1 text-xs font-medium oh-btn border text-slate-700 rounded-[2px] transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-40"
+                className="flex items-center gap-1 px-1.5 py-1 text-xs font-medium oh-btn border text-slate-700 rounded-[2px] transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-40"
                 title={canLocalUndo ? 'Undo last action (Ctrl+Z)' : 'Undo last stroke (Ctrl+Z)'}
               >
-                <Undo2 size={15} />
+                <Undo2 size={14} />
                 <span>Undo</span>
               </button>
 
@@ -736,15 +736,15 @@ export function CanvasToolbar({
                   if (editingNote) commitEditingNote();
                   performRedo();
                 }}
-                className="flex items-center gap-1 px-2 py-1 text-xs font-medium oh-btn border text-slate-700 rounded-[2px] transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-40"
+                className="flex items-center gap-1 px-1.5 py-1 text-xs font-medium oh-btn border text-slate-700 rounded-[2px] transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-40"
                 title="Redo (Ctrl+Y / Ctrl+Shift+Z)"
               >
-                <Redo2 size={15} />
+                <Redo2 size={14} />
                 <span>Redo</span>
               </button>
 
               {confirmClearMine ? (
-                <div className="flex items-center gap-1 bg-red-50 px-2 py-1 rounded-[2px] border border-red-300">
+                <div className="flex items-center gap-1 bg-red-50 px-1.5 py-0.5 rounded-[2px] border border-red-300">
                   <span className="text-xs text-red-800 font-medium whitespace-nowrap">Erase yours?</span>
                   <button
                     type="button"
@@ -775,10 +775,10 @@ export function CanvasToolbar({
                   type="button"
                   disabled={!canDraw}
                   onClick={() => setConfirmClearMine(true)}
-                  className="flex items-center gap-1.5 px-2 py-1 text-xs font-medium oh-btn border text-red-600 rounded-[2px] transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-40"
+                  className="flex items-center gap-1 px-1.5 py-1 text-xs font-medium oh-btn border text-red-600 rounded-[2px] transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-40"
                   title="Erase only your own drawings"
                 >
-                  <Eraser size={15} />
+                  <Eraser size={14} />
                   <span>Clear Mine</span>
                 </button>
               )}
@@ -789,7 +789,7 @@ export function CanvasToolbar({
                 type="button"
                 disabled={classWork.isDownloading}
                 onClick={classWork.handleExportJSON}
-                className="flex items-center gap-1.5 px-2 py-1 text-xs font-medium oh-btn border text-slate-700 rounded-[2px] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="flex items-center gap-1 px-1.5 py-1 text-xs font-medium oh-btn border text-slate-700 rounded-[2px] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 title="Save everything in this room as a .json file: every student's board, the worksheets and the chat log. Open it later with Open class work."
               >
                 <FileJson size={14} />
@@ -799,7 +799,7 @@ export function CanvasToolbar({
               <button
                 type="button"
                 onClick={handleExportPNG}
-                className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium oh-btn-dark border text-white rounded-[2px] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="flex items-center gap-1 px-2 py-1 text-xs font-medium oh-btn-dark border text-white rounded-[2px] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 title="Download current canvas view as PNG"
               >
                 <Download size={14} />

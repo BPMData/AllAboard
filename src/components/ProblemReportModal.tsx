@@ -162,7 +162,9 @@ export default function ProblemReportModal({
     const failure = result as Extract<ReportResponse, { ok: false }>;
     if (failure.error === 'not-configured') return 'Automatic sending isn’t set up yet.';
     if (failure.error === 'rate-limited') return 'Too many reports were sent just now.';
-    return failure.message || 'Something went wrong while sending.';
+    return (
+      failure.message || 'The server couldn’t send the report right now. Copy, download, or email it below instead.'
+    );
   })();
 
   const navButtons = (onBack: (() => void) | null, next: React.ReactNode) => (

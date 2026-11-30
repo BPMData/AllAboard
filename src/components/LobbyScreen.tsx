@@ -71,7 +71,7 @@ export default function LobbyScreen({
 }: LobbyScreenProps) {
   return (
     <div
-      className="min-h-screen flex items-center justify-center p-4"
+      className="min-h-dvh flex flex-col items-center justify-center p-4 gap-3"
       style={{
         backgroundColor: '#f8fafc',
         backgroundImage: 'radial-gradient(#cbd5e1 1.25px, transparent 1.25px)',
@@ -275,14 +275,16 @@ export default function LobbyScreen({
         </form>
       </motion.div>
 
-      <button
-        type="button"
-        onClick={openProblemReport}
-        className="fixed bottom-3 right-3 flex items-center gap-1.5 px-2.5 py-1.5 rounded-[2px] border oh-btn bg-white text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
-      >
-        <LifeBuoy size={13} />
-        <span>Something not working?</span>
-      </button>
+      <div className="w-full max-w-md flex justify-end">
+        <button
+          type="button"
+          onClick={openProblemReport}
+          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-[2px] border oh-btn bg-white text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
+        >
+          <LifeBuoy size={13} />
+          <span>Something not working?</span>
+        </button>
+      </div>
 
       {pendingRoomPrompt && (
         <RoomExistsModal
