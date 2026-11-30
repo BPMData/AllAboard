@@ -1,5 +1,5 @@
 import { Check, Copy, Edit3, Keyboard, Maximize2, MousePointer2, Move, Trash2, X, ZoomIn, ZoomOut } from 'lucide-react';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { NOTE_FONT, NOTE_LH, TEXT_SIZE_PRESETS } from '../../lib/inkCore';
 import type { SelectionAuthor } from '../../lib/selectionAuthors';
 import { describeSelectionAuthors, formatSelectionAuthors } from '../../lib/selectionAuthors';
@@ -93,6 +93,26 @@ export function CanvasViewportOverlays({
 
   // Only the send-to-board picker reads this (moved here from useCanvasInteractionState).
   const [sendToBoardTarget, setSendToBoardTarget] = useState<string>('ALL_SUBBOARDS');
+  const hotkeysDialogRef = useRef<HTMLDivElement>(null);
+  const hotkeysReturnFocusRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!showHotkeysModal) return;
+    hotkeysReturnFocusRef.current = document.activeElement as HTMLElement | null;
+    hotkeysDialogRef.current?.focus();
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setShowHotkeysModal(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      hotkeysReturnFocusRef.current?.focus?.();
+    };
+  }, [showHotkeysModal, setShowHotkeysModal]);
+
   return (
     <>
       {/* Floating Action Bar for Selected / Lassoed Elements */}
@@ -591,16 +611,24 @@ export function CanvasViewportOverlays({
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
         >
           <div
+            ref={hotkeysDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="hotkeys-modal-title"
+            tabIndex={-1}
             onClick={(e) => e.stopPropagation()}
-            className="bg-white border-2 border-[#CBD5E1] rounded-[3px] w-full max-w-lg overflow-hidden text-slate-800"
+            className="bg-white border-2 border-[#CBD5E1] rounded-[3px] w-full max-w-lg overflow-hidden text-slate-800 focus:outline-none"
           >
             <div className="oh-panel-header flex items-center justify-between px-5 py-3.5 border-b border-[#CBD5E1]">
               <div className="flex items-center gap-2">
                 <Keyboard size={17} className="text-brand-600" />
-                <h2 className="font-display font-bold text-sm text-slate-900">Keyboard Shortcuts &amp; Navigation</h2>
+                <h2 id="hotkeys-modal-title" className="font-display font-bold text-sm text-slate-900">
+                  Keyboard Shortcuts &amp; Navigation
+                </h2>
               </div>
               <button
                 type="button"
+                aria-label="Close keyboard shortcuts"
                 onClick={() => setShowHotkeysModal(false)}
                 className="p-1 rounded-[2px] border border-transparent hover:border-[#CBD5E1] text-slate-400 hover:text-slate-700 cursor-pointer"
                 title="Close (Esc)"

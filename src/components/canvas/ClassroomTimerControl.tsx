@@ -70,7 +70,7 @@ export function ClassroomTimerControl({ timer, onTeacherTimerControl }: Classroo
           'flex items-center gap-1.5 px-2.5 py-1 rounded-[2px] text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer border',
           timer?.isRunning
             ? displayRemainingMs <= 60000
-              ? 'oh-btn-danger text-white animate-pulse'
+              ? 'oh-btn-danger text-white animate-pulse motion-reduce:animate-none'
               : 'oh-btn-dark text-amber-300'
             : displayRemainingMs > 0
               ? 'bg-amber-200 text-slate-900 border-amber-400'
@@ -136,12 +136,13 @@ export function ClassroomTimerControl({ timer, onTeacherTimerControl }: Classroo
               }}
               className="space-y-1"
             >
-              <label className="block text-[11px] font-medium text-slate-500">
+              <label htmlFor="custom-timer-input" className="block text-[11px] font-medium text-slate-500">
                 Exact Time (e.g. <span className="font-mono">7:30</span> or minutes like{' '}
                 <span className="font-mono">12</span>):
               </label>
               <div className="flex items-center gap-1.5">
                 <input
+                  id="custom-timer-input"
                   type="text"
                   value={customTimeInput}
                   onChange={(e) => setCustomTimeInput(e.target.value)}
@@ -235,7 +236,7 @@ export function StudentTimerBadge({ timer }: { timer: ClassroomTimerState | unde
         'flex items-center gap-1.5 px-2.5 py-0.5 rounded-[2px] border font-mono tabular-nums font-bold text-xs',
         timer?.isRunning
           ? displayRemainingMs <= 60000
-            ? 'bg-red-600 border-red-700 text-white animate-pulse'
+            ? 'bg-red-600 border-red-700 text-white animate-pulse motion-reduce:animate-none'
             : 'bg-slate-900 border-[#243044] text-amber-300'
           : 'bg-amber-200 border-amber-400 text-slate-900'
       )}

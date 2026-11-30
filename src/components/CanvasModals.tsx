@@ -188,23 +188,24 @@ export function LiveGridOverview({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {/* Main Class Board Card */}
-          <div
+          <button
+            type="button"
             onClick={() => {
               onSelectBoard('main');
               onClose();
             }}
             className={cn(
-              'bg-white rounded-[3px] border p-4 cursor-pointer transition-colors flex flex-col justify-between gap-3',
+              'bg-white rounded-[3px] border p-4 cursor-pointer transition-colors flex flex-col justify-between gap-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600',
               activeBoardId === 'main'
                 ? 'border-brand-600 ring-2 ring-brand-600/20'
                 : 'border-[#CBD5E1] hover:border-slate-400'
             )}
           >
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between w-full">
               <span className="font-display font-bold text-sm text-slate-900">Main Class Board</span>
               <span className="font-mono tabular-nums text-xs text-slate-500">{fullMainElements.length} items</span>
             </div>
-            <div className="h-32 rounded-[2px] bg-slate-50 border border-[#CBD5E1] flex items-center justify-center overflow-hidden relative">
+            <div className="h-32 w-full rounded-[2px] bg-slate-50 border border-[#CBD5E1] flex items-center justify-center overflow-hidden relative">
               {fullMainBackground?.pages?.[0] ? (
                 <img
                   src={fullMainBackground.pages[0].dataUrl}
@@ -216,46 +217,52 @@ export function LiveGridOverview({
                 <span className="text-xs text-slate-400">Blank Infinite Board</span>
               )}
             </div>
-            <div className="flex items-center justify-between text-xs text-slate-500">
+            <div className="flex items-center justify-between w-full text-xs text-slate-500">
               <span>Whole-class shared stage</span>
               <span className="text-brand-600 font-semibold">Open Board →</span>
             </div>
-          </div>
+          </button>
 
           {/* Individual / Group Sub-Board Cards */}
           {boards.map((sb) => {
             const assignedNames = sb.assignedUserIds
               .map((uid) => users.find((u) => u.userId === uid)?.name || 'Student')
               .join(', ');
+            const openBoard = () => {
+              onSelectBoard(sb.id);
+              onClose();
+            };
 
             return (
               <div
                 key={sb.id}
-                onClick={() => {
-                  onSelectBoard(sb.id);
-                  onClose();
-                }}
                 className={cn(
-                  'bg-white rounded-[3px] border p-4 cursor-pointer transition-colors flex flex-col justify-between gap-3',
+                  'bg-white rounded-[3px] border p-4 transition-colors flex flex-col justify-between gap-3',
                   activeBoardId === sb.id
                     ? 'border-brand-600 ring-2 ring-brand-600/20'
                     : 'border-[#CBD5E1] hover:border-slate-400'
                 )}
               >
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-display font-bold text-sm text-slate-900 truncate">
-                      {showRoundPrefix ? `${roundShortLabel(sb.roundId)} · ` : ''}
-                      {sb.title}
-                    </span>
-                    <span className="font-mono tabular-nums text-xs text-brand-600 font-semibold shrink-0">
-                      {sb.elements.length} {sb.elements.length === 1 ? 'stroke' : 'strokes'}
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-500 truncate mt-0.5">
-                    {assignedNames || 'No students assigned yet'}
-                  </p>
-                  <div className="flex flex-wrap gap-1 mt-1">
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    onClick={openBoard}
+                    className="w-full text-left cursor-pointer rounded-[2px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-display font-bold text-sm text-slate-900 truncate">
+                        {showRoundPrefix ? `${roundShortLabel(sb.roundId)} · ` : ''}
+                        {sb.title}
+                      </span>
+                      <span className="font-mono tabular-nums text-xs text-brand-600 font-semibold shrink-0">
+                        {sb.elements.length} {sb.elements.length === 1 ? 'stroke' : 'strokes'}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-500 truncate mt-0.5">
+                      {assignedNames || 'No students assigned yet'}
+                    </p>
+                  </button>
+                  <div className="flex flex-wrap gap-1">
                     {sb.assignedUserIds.map((uid) => {
                       const student = users.find((u) => u.userId === uid);
                       return student?.status && student.status !== 'none' ? (
@@ -271,7 +278,7 @@ export function LiveGridOverview({
                     })}
                   </div>
                   {sb.kind === 'group' && sb.roundId === activeRoundId && sb.assignedUserIds.length > 0 && (
-                    <div className="space-y-1 mt-2" onClick={(e) => e.stopPropagation()}>
+                    <div className="space-y-1">
                       {sb.assignedUserIds.map((uid) => (
                         <div key={uid} className="flex items-center justify-between gap-2 text-[11px]">
                           <span className="text-slate-700 truncate">
@@ -295,7 +302,12 @@ export function LiveGridOverview({
                   )}
                 </div>
 
-                <div className="h-32 rounded-[2px] bg-slate-50 border border-[#CBD5E1] flex items-center justify-center overflow-hidden relative">
+                <button
+                  type="button"
+                  onClick={openBoard}
+                  aria-label={`Inspect and draw on ${sb.title}`}
+                  className="h-32 w-full rounded-[2px] bg-slate-50 border border-[#CBD5E1] flex items-center justify-center overflow-hidden relative cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
+                >
                   {sb.background?.pages?.[0] ? (
                     <img
                       src={sb.background.pages[0].dataUrl}
@@ -306,14 +318,13 @@ export function LiveGridOverview({
                   ) : (
                     <span className="text-xs text-slate-400">Blank Infinite Board</span>
                   )}
-                </div>
+                </button>
 
                 <div className="flex items-center justify-between text-xs text-slate-500">
                   <span>{sb.messages.length} group messages</span>
                   <button
                     type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
+                    onClick={() => {
                       setShareBoard(sb);
                       setAnonymize(true);
                       setCopyBackground(true);
@@ -324,7 +335,13 @@ export function LiveGridOverview({
                   >
                     Share to Main
                   </button>
-                  <span className="text-brand-600 font-semibold">Inspect & Draw →</span>
+                  <button
+                    type="button"
+                    onClick={openBoard}
+                    className="text-brand-600 font-semibold hover:underline cursor-pointer"
+                  >
+                    Inspect & Draw →
+                  </button>
                 </div>
               </div>
             );
@@ -1394,6 +1411,7 @@ export function BreakoutManagerModal({
                     autoWorksheetChoice === 'corners') && (
                     <input
                       type="text"
+                      aria-label="Worksheet header or concept prompt"
                       value={autoWorksheetTopic}
                       onChange={(e) => setAutoWorksheetTopic(e.target.value)}
                       placeholder="Worksheet Header / Concept Prompt..."
