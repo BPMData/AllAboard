@@ -27,6 +27,7 @@ import { STAMP_OPTIONS, TEACHER_STAMP_OPTIONS } from '../../lib/stamps';
 import { cn } from '../../lib/utils';
 import { CanvasElement, StudentStatus } from '../../types';
 import { useClassWorkFiles } from '../useClassWorkFiles';
+import { useFirstFitWrap } from './useFirstFitWrap';
 import {
   HOLLOW_SHAPE_OPTIONS,
   HollowShapeIcon,
@@ -216,13 +217,16 @@ export function CanvasToolbar({
   // Only this toolbar reads these, so they live here rather than in Canvas.
   const [confirmClearMine, setConfirmClearMine] = useState(false);
   const customColorInputRef = useRef<HTMLInputElement>(null);
+  const [bar, setBar] = useState<HTMLDivElement | null>(null);
+  useFirstFitWrap(bar);
   return (
     <>
       <div
+        ref={setBar}
         data-keep-note="true"
-        // One wrapping strip: each group below is a single flex item that never splits, so groups flow
-        // into whatever room is left on a line and the bar fills its width at any screen size.
-        className="oh-chrome-bar px-2.5 py-1 border-b border-[#CBD5E1] flex flex-wrap items-center gap-x-2 gap-y-1 z-20"
+        // One wrapping strip: each group below is a single flex item that never splits. `useFirstFitWrap` puts each
+        // group on the first line with room for it, so the bar fills its width at any screen size.
+        className="oh-chrome-bar px-2.5 py-1 border-b border-[#CBD5E1] flex flex-wrap items-center gap-x-1.5 gap-y-1 z-20"
       >
         {isChatHidden && onShowChat && (
           <div className="flex items-center gap-1.5 shrink-0">
@@ -957,14 +961,14 @@ export function CanvasToolbar({
           >
             <label htmlFor="brush-size-slider" className="text-[11px] font-semibold text-white whitespace-nowrap">
               <StableText
-                widest="Highlighter size:"
+                widest="Highlight size:"
                 text={
                   tool === 'eraser'
                     ? 'Eraser size:'
                     : tool === 'highlighter'
                       ? isCoverMode
                         ? 'Cover size:'
-                        : 'Highlighter size:'
+                        : 'Highlight size:'
                       : tool === 'hollow'
                         ? 'Brush size:'
                         : 'Pen size:'
@@ -995,7 +999,7 @@ export function CanvasToolbar({
               max={tool === 'eraser' ? 400 : tool === 'hollow' ? 120 : tool === 'highlighter' ? 60 : 50}
               value={strokeWidth}
               onChange={(e) => handleSelectStrokeWidth(parseInt(e.target.value, 10))}
-              className="w-16 h-1.5 bg-brand-300 rounded-full appearance-none cursor-pointer accent-white"
+              className="w-14 h-1.5 bg-brand-300 rounded-full appearance-none cursor-pointer accent-white"
             />
             <span className="text-xs font-mono tabular-nums text-white w-7 text-right">{strokeWidth}</span>
           </div>

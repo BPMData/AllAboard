@@ -19,6 +19,7 @@ import {
   Users,
 } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
+import { useFirstFitWrap } from './useFirstFitWrap';
 import { isPreparedRound } from '../../lib/breakoutRounds';
 import { isGoogleDriveConfigured } from '../../lib/googleConfig';
 import type { SelectionAuthor } from '../../lib/selectionAuthors';
@@ -196,6 +197,8 @@ export function TeacherClassroomBar({
   const [confirmClearAll, setConfirmClearAll] = useState(false);
   const [confirmRemoveWorksheet, setConfirmRemoveWorksheet] = useState(false);
   const [barCollapsed, setBarCollapsed] = useState(false);
+  const [teacherBar, setTeacherBar] = useState<HTMLDivElement | null>(null);
+  useFirstFitWrap(teacherBar);
   const removeWorksheetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -219,6 +222,7 @@ export function TeacherClassroomBar({
     <>
       {isTeacher ? (
         <div
+          ref={setTeacherBar}
           className={cn(
             'oh-teacher-bar px-2.5 py-1 border-b border-amber-300/90 flex flex-wrap items-center gap-1.5 text-xs text-amber-900 z-10',
             toolbarCollapsed && 'hidden'
