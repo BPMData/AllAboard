@@ -53,6 +53,33 @@ test('a wobbly pen stroke started on the ruler edge comes out straight along it'
   expect(await inkAlpha(page, { x: x0 + 20, y: edgeY + 2, w: 200, h: 12 })).toBe(0);
 });
 
+test("a pen stroke started on the ruler's short end runs straight down that end", async ({ page }) => {
+  await joinRoom(page, uniqueRoom('ruler-end'), 'Rita');
+  await openInstrument(page, 'Ruler');
+  const body = page.locator('[data-instrument="ruler"] path').first();
+  const box = await body.boundingBox();
+  if (!box) throw new Error('ruler not drawn');
+  const edgeX = box.x;
+  const y0 = box.y + box.height * 0.15;
+
+  // Start just left of the left end, then wander off to the left and back into the ruler while moving down.
+  await page.mouse.move(edgeX - 6, y0);
+  await page.mouse.down();
+  const wobble = [-24, 6, -22, 5, -25];
+  const step = (box.height * 0.7) / wobble.length;
+  for (let i = 0; i < wobble.length; i++) {
+    await page.mouse.move(edgeX + wobble[i], y0 + (i + 1) * step, { steps: 4 });
+  }
+  await page.mouse.up();
+  await expect(page.getByText('1 drawn')).toBeVisible();
+  await page.waitForTimeout(150);
+
+  const top = y0 + 4;
+  const h = box.height * 0.6;
+  expect(await inkAlpha(page, { x: edgeX - 9, y: top, w: 9, h })).toBeGreaterThan(0);
+  expect(await inkAlpha(page, { x: edgeX - 32, y: top, w: 16, h })).toBe(0);
+});
+
 test('the ruler drags, turns with a readout, and puts away', async ({ page }) => {
   await joinRoom(page, uniqueRoom('ruler-move'), 'Rita');
   await openInstrument(page, 'Ruler');

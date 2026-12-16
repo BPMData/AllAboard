@@ -214,7 +214,7 @@ export function instrumentPivot(inst: Instrument): Vec {
   return { x: 0, y: 0 };
 }
 
-/** Local straight edges a pen can follow, as [a, b] pairs (protractor: the baseline of a half circle). */
+/** Local straight edges a pen can follow, as [a, b] pairs (ruler: all four sides; protractor: the baseline of a half circle). */
 function localEdges(inst: Instrument): Array<[Vec, Vec]> {
   if (inst.kind === 'ruler') {
     const m = rulerMargin(inst);
@@ -225,6 +225,15 @@ function localEdges(inst: Instrument): Array<[Vec, Vec]> {
       ],
       [
         { x: -m, y: inst.width },
+        { x: inst.length + m, y: inst.width },
+      ],
+      // The two short ends.
+      [
+        { x: -m, y: inst.width },
+        { x: -m, y: 0 },
+      ],
+      [
+        { x: inst.length + m, y: 0 },
         { x: inst.length + m, y: inst.width },
       ],
     ];
