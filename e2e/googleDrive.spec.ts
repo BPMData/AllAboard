@@ -312,7 +312,7 @@ test.describe('Google Drive integration (stubbed Google)', () => {
 
     await expect(page.getByText('Choose Pages to Import')).toBeVisible();
     await page.getByLabel('From').fill('3');
-    await page.getByLabel('To').fill('12');
+    await page.getByLabel('To', { exact: true }).fill('12');
     await page.getByRole('button', { name: 'Import pages' }).click();
 
     await expect(page.getByTitle('Remove background worksheet from this board')).toBeVisible();
@@ -436,7 +436,7 @@ test.describe('Google Drive integration (stubbed Google)', () => {
     await expect(page.getByText('Choose Pages to Import')).toBeVisible();
     await expect(page.getByText(/370 pages/)).toBeVisible();
     await page.getByLabel('From').fill('1');
-    await page.getByLabel('To').fill('2');
+    await page.getByLabel('To', { exact: true }).fill('2');
     await page.getByRole('button', { name: 'Import pages' }).click();
 
     await expect(page.getByTitle('Remove background worksheet from this board')).toBeVisible();

@@ -17,9 +17,11 @@ import {
   stampsHitByEraser,
   translateElement,
 } from '../../lib/inkCore';
+import { snapPointToEdge, type InstrumentEdge, type Vec } from '../../lib/measuringInstruments';
 import { getTeacherStampAppearance, isTeacherStampKind } from '../../lib/stamps';
 import { CanvasElement, RemoteCursor, RoomBackground, StampKind, SubBoardData, ToolType } from '../../types';
 import { PALM_ERASER_SCREEN_PX } from './canvasHelpers';
+import { INSTRUMENT_SNAP_PX, INSTRUMENT_SNAP_TOOLS } from './MeasuringInstruments';
 import type { useCanvasHistory } from './useCanvasHistory';
 import type { useCanvasInteractionState } from './useCanvasInteractionState';
 import type { useCanvasLaser } from './useCanvasLaser';
@@ -93,6 +95,8 @@ interface Options {
   selection: PointerSelection;
   toolState: ToolState;
   setShowHotkeysModal: React.Dispatch<React.SetStateAction<boolean>>;
+  /** Ruler / set square / protractor edges a stroke can run along (`MeasuringInstruments`). */
+  instruments?: { findEdge: (p: Vec, tolerance: number) => InstrumentEdge | null };
 }
 export function useCanvasPointerTools({
   viewport,
@@ -107,6 +111,7 @@ export function useCanvasPointerTools({
   selection,
   toolState,
   setShowHotkeysModal,
+  instruments,
 }: Options) {
   // Destructured once so the callbacks and effects below list fields, not the (new-every-render) group objects.
   const {
@@ -214,6 +219,12 @@ export function useCanvasPointerTools({
   const downAtRef = useRef<number>(0);
   const shapeOriginRef = useRef<{ x: number; y: number } | null>(null);
   const pendingStrokeRef = useRef<CanvasElement | null>(null);
+  // The instrument edge the current stroke runs along, and how far outside it the ink sits.
+  const snapEdgeRef = useRef<{ edge: InstrumentEdge; offset: number } | null>(null);
+  const snapToEdge = (p: Vec): Vec => {
+    const snap = snapEdgeRef.current;
+    return snap ? snapPointToEdge(snap.edge, p, snap.offset) : p;
+  };
   const draggingNoteRef = useRef<{
     note: CanvasElement;
     startClientX: number;
@@ -723,6 +734,14 @@ export function useCanvasPointerTools({
     activeStrokeToolRef.current = strokeTool;
     downAtRef.current = performance.now();
 
+    // A pen started on (or just beside) a ruler, set square or protractor edge runs along that edge.
+    snapEdgeRef.current = null;
+    if (kind !== 'palm' && instruments && INSTRUMENT_SNAP_TOOLS.has(strokeTool)) {
+      const edge = instruments.findEdge(world, INSTRUMENT_SNAP_PX / stageScale);
+      if (edge) snapEdgeRef.current = { edge, offset: strokeWidth / 2 + 1 / stageScale };
+    }
+    const start = snapToEdge(world);
+
     if (strokeTool === 'rect' || strokeTool === 'circle') {
       shapeOriginRef.current = { x: world.x, y: world.y };
       const newElement: CanvasElement = {
@@ -742,7 +761,7 @@ export function useCanvasPointerTools({
       pendingStrokeRef.current = newElement;
       onElementStart(newElement);
     } else if (strokeTool === 'line') {
-      shapeOriginRef.current = { x: world.x, y: world.y };
+      shapeOriginRef.current = { x: start.x, y: start.y };
       const newElement: CanvasElement = {
         id,
         boardId: activeBoardId,
@@ -751,7 +770,7 @@ export function useCanvasPointerTools({
         tool: 'line',
         color,
         strokeWidth,
-        points: [world.x, world.y, world.x, world.y],
+        points: [start.x, start.y, start.x, start.y],
         timestamp: Date.now(),
       };
       pendingStrokeRef.current = newElement;
@@ -764,8 +783,8 @@ export function useCanvasPointerTools({
       const isHlCover = strokeTool === 'highlighter' && isCoverMode;
       const strokeColor = strokeTool === 'highlighter' ? (isHlCover ? coverColor : hlInk(hlColor, hlStrength)) : color;
 
-      activeStrokePointsRef.current = [world.x, world.y];
-      liveSmoothRef.current = liveStart(world.x, world.y);
+      activeStrokePointsRef.current = [start.x, start.y];
+      liveSmoothRef.current = liveStart(start.x, start.y);
 
       const newElement: CanvasElement = {
         id,
@@ -779,7 +798,7 @@ export function useCanvasPointerTools({
         hollowWeight: strokeTool === 'hollow' ? hollowWeight : undefined,
         hlStrength: strokeTool === 'highlighter' && !isHlCover ? hlStrength : undefined,
         isCover: isHlCover ? true : undefined,
-        points: [world.x, world.y],
+        points: [start.x, start.y],
         timestamp: Date.now(),
       };
       pendingStrokeRef.current = newElement;
@@ -951,7 +970,8 @@ export function useCanvasPointerTools({
     } else if (strokeTool === 'line') {
       const origin = shapeOriginRef.current;
       if (!origin) return;
-      const nextPts = [origin.x, origin.y, world.x, world.y];
+      const end = snapToEdge(world);
+      const nextPts = [origin.x, origin.y, end.x, end.y];
       if (pendingStrokeRef.current) {
         pendingStrokeRef.current = { ...pendingStrokeRef.current, points: nextPts };
       }
@@ -972,7 +992,7 @@ export function useCanvasPointerTools({
       const minDist = smoothLevel === 0 ? Math.max(1.2, 1.5 / stageScale) : Math.max(0.4, 0.7 / stageScale);
       for (const ev of coalesced) {
         const evPos = getLocalPosFromEvent(ev.clientX, ev.clientY);
-        const evWorld = screenToWorld(evPos.x, evPos.y);
+        const evWorld = snapToEdge(screenToWorld(evPos.x, evPos.y));
         const pt = liveAddPoint(
           activeStrokePointsRef.current,
           liveSmoothRef.current,
@@ -1154,6 +1174,8 @@ export function useCanvasPointerTools({
       activeStrokeToolRef.current = null;
       shapeOriginRef.current = null;
       liveSmoothRef.current = null;
+      const lift = snapToEdge(world);
+      snapEdgeRef.current = null;
 
       // OverBoard hardware blip filter: drop accidental <15ms pen/hand switch blips
       if (
@@ -1169,7 +1191,7 @@ export function useCanvasPointerTools({
 
       // Catch up smoothed stroke to exact pen-lift point (`liveLiftPoint`)
       if (e.type === 'pointerup' && strokeTool !== 'rect' && strokeTool !== 'circle' && strokeTool !== 'line') {
-        const liftPt = liveLiftPoint(pts, world.x, world.y, Math.max(0.2, 0.5 / stageScale));
+        const liftPt = liveLiftPoint(pts, lift.x, lift.y, Math.max(0.2, 0.5 / stageScale));
         if (liftPt) {
           pts.push(liftPt[0], liftPt[1]);
           onElementAppendPoints(id, [liftPt[0], liftPt[1]]);

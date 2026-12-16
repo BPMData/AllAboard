@@ -34,6 +34,7 @@ import {
   TEXT_SIZE_DROPDOWN_PRESETS,
   saveLocal,
 } from './canvasHelpers';
+import { InstrumentsMenu, type MeasuringInstruments } from './MeasuringInstruments';
 import type { useCanvasHistory } from './useCanvasHistory';
 import type { useCanvasInteractionState } from './useCanvasInteractionState';
 import type { ToolSettings, ToolState } from './useToolSettings';
@@ -121,6 +122,8 @@ interface Props {
   status: MyStatus;
   clearMine: ClearMine;
   room: ToolbarRoom;
+  /** Ruler, set square and protractor (open and put away). */
+  instruments: Pick<MeasuringInstruments, 'instruments' | 'toggle'>;
 }
 export function CanvasToolbar({
   history,
@@ -135,6 +138,7 @@ export function CanvasToolbar({
   status,
   clearMine,
   room,
+  instruments,
 }: Props) {
   const { recordUndo, canLocalUndo, canRedo, performUndo, performRedo } = history;
   const {
@@ -709,6 +713,10 @@ export function CanvasToolbar({
               >
                 <Stamp size={17} />
               </button>
+
+              <div className="h-4 w-px bg-slate-300 mx-0.5" />
+
+              <InstrumentsMenu instruments={instruments} />
             </div>
 
             <div className="flex-1" />

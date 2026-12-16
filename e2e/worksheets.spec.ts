@@ -331,7 +331,7 @@ test.describe('worksheet UI', () => {
     await expect(page.getByText('Choose Pages to Import')).toBeVisible();
     await expect(page.getByText('"thirty-two.pdf" has 32 pages. AllAboard imports up to 30 at a time.')).toBeVisible();
     await page.getByLabel('From').fill('3');
-    await page.getByLabel('To').fill('12');
+    await page.getByLabel('To', { exact: true }).fill('12');
     await expect(page.getByText('Importing pages 3–12.')).toBeVisible();
     await page.getByRole('button', { name: 'Import pages' }).click();
 
@@ -381,11 +381,11 @@ test.describe('worksheet UI', () => {
 
     await page.getByTestId('pdf-thumb-3').click();
     await expect(page.getByLabel('From')).toHaveValue('3');
-    await expect(page.getByLabel('To')).toHaveValue('32');
+    await expect(page.getByLabel('To', { exact: true })).toHaveValue('32');
 
     await page.getByTestId('pdf-thumb-5').click({ modifiers: ['Shift'] });
     await expect(page.getByLabel('From')).toHaveValue('3');
-    await expect(page.getByLabel('To')).toHaveValue('5');
+    await expect(page.getByLabel('To', { exact: true })).toHaveValue('5');
     await expect(page.getByText('Importing pages 3–5.')).toBeVisible();
 
     await page.getByRole('button', { name: 'Import pages' }).click();
