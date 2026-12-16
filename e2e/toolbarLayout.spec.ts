@@ -85,17 +85,6 @@ for (const role of ['student', 'teacher'] as const) {
       await expect(page.locator('#brush-size-slider')).toBeVisible();
 
       const bar = page.locator('[data-keep-note="true"]');
-      {
-        const l = await stripLayout(page);
-        console.log(
-          `LAYOUT ${role} ${size.width} inner=${Math.round(l.innerRight - l.innerLeft)} h=${l.height} ` +
-            toLines(l.boxes)
-              .map((line) =>
-                line.map((b) => `${b.label.replace(/\s+/g, ' ')}=${Math.round(b.right - b.left)}`).join(' | ')
-              )
-              .join(' // ')
-        );
-      }
       await testInfo.attach(`${role} ${size.name}`, {
         body: await bar.screenshot(),
         contentType: 'image/png',
