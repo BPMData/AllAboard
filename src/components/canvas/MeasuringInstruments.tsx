@@ -7,21 +7,25 @@
  * `InstrumentsMenu` (the toolbar button). The pen snapping itself happens in `useCanvasPointerTools`.
  *
  * Touch model: the middle of an instrument's body drags it (two fingers on it turn it too); a band along each
- * straight edge lets touches fall through to the board, so a pen started there runs along the edge.
+ * pen edge (the straight sides, the inside of the set square's cut-out, the protractor's rim) lets touches fall
+ * through to the board, so a pen started there runs along the edge.
  */
 import { Check, DraftingCompass, PenLine, Ruler, TriangleRight, X } from 'lucide-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   NEXT_UNIT,
   UNIT_LABELS,
+  convexHull,
   createInstrument,
   displayAngle,
   dragArea,
+  dragHole,
   edgeBand,
   findSnapEdge,
   instrumentOutline,
   instrumentPivot,
   normalizeDeg,
+  placeBeside,
   protractorArmAngle,
   protractorArmPoint,
   protractorReading,
@@ -30,6 +34,7 @@ import {
   rulerMargin,
   rulerTicks,
   setSquareHeight,
+  setSquareHole,
   snapRotation,
   toLocal,
   toWorld,
@@ -117,7 +122,25 @@ export function useMeasuringInstruments({ stageScale, stagePos, dimensions }: Vi
 
 export type MeasuringInstruments = ReturnType<typeof useMeasuringInstruments>;
 
-const pointsAttr = (pts: Vec[]) => pts.map((p) => `${p.x},${p.y}`).join(' ');
+const ringPath = (pts: Vec[]) => `M ${pts.map((p) => `${p.x} ${p.y}`).join(' L ')} Z`;
+
+/** SVG path for a pen edge (board units), to light it up. */
+function edgePath(edge: InstrumentEdge): string {
+  if (edge.shape === 'line') return `M ${edge.a.x} ${edge.a.y} L ${edge.b.x} ${edge.b.y}`;
+  const at = (deg: number) => ({
+    x: edge.center.x + Math.cos((deg * Math.PI) / 180) * edge.radius,
+    y: edge.center.y + Math.sin((deg * Math.PI) / 180) * edge.radius,
+  });
+  const r = edge.radius;
+  if (edge.sweep >= 360) {
+    const a = at(edge.from);
+    const b = at(edge.from + 180);
+    return `M ${a.x} ${a.y} A ${r} ${r} 0 1 1 ${b.x} ${b.y} A ${r} ${r} 0 1 1 ${a.x} ${a.y}`;
+  }
+  const a = at(edge.from);
+  const b = at(edge.from + edge.sweep);
+  return `M ${a.x} ${a.y} A ${r} ${r} 0 ${edge.sweep > 180 ? 1 : 0} 1 ${b.x} ${b.y}`;
+}
 
 const BODY_FILL = 'rgba(186, 230, 253, 0.42)';
 const BODY_STROKE = '#0369a1';
@@ -125,7 +148,7 @@ const TICK = '#0f172a';
 const ARM_A = '#0284c7';
 const ARM_B = '#ea580c';
 
-type Mode = 'move' | 'rotate' | 'length' | 'size' | 'armA' | 'armB';
+type Mode = 'move' | 'rotate' | 'length' | 'size' | 'radius' | 'armA' | 'armB';
 
 interface HandleGesture {
   kind: InstrumentKind;
@@ -238,6 +261,14 @@ export function MeasuringInstrumentsOverlay({ instruments, viewport, pointer, on
         const size = unitSize(s.unit);
         const lx = toLocal(s, world).x;
         setAny(g.kind, { ...s, size: Math.max(2 * size, Math.round(lx / size) * size) });
+      } else if (g.mode === 'radius' && s.kind === 'protractor') {
+        // Grow or shrink about the centre, in proportion to how far the handle is pulled from it.
+        const c = toWorld(s, { x: 0, y: 0 });
+        const d0 = Math.hypot(g.startWorld.x - c.x, g.startWorld.y - c.y) || 1;
+        const d1 = Math.hypot(world.x - c.x, world.y - c.y);
+        const current = instrumentsRef.current.protractor;
+        const minR = 48 / stageScale;
+        if (current) setAny('protractor', { ...current, radius: Math.max(minR, Math.round(s.radius * (d1 / d0))) });
       } else if ((g.mode === 'armA' || g.mode === 'armB') && s.kind === 'protractor') {
         const current = instrumentsRef.current.protractor;
         if (current) setAny('protractor', { ...current, [g.mode]: protractorArmAngle(current, world) });
@@ -389,11 +420,9 @@ export function MeasuringInstrumentsOverlay({ instruments, viewport, pointer, on
             )
           )}
           {hotEdge && (
-            <line
-              x1={hotEdge.a.x}
-              y1={hotEdge.a.y}
-              x2={hotEdge.b.x}
-              y2={hotEdge.b.y}
+            <path
+              d={edgePath(hotEdge)}
+              fill="none"
               stroke="#f59e0b"
               strokeWidth={3}
               strokeLinecap="round"
@@ -431,11 +460,16 @@ interface ViewProps {
 /** The see-through body plus the part of it that drags (edge bands excluded). */
 function Body({ inst, px, stageScale, onPointerMove, onPointerEnd, startMove }: ViewProps & { inst: Instrument }) {
   const outline = instrumentOutline(inst);
-  const area = dragArea(inst, edgeBand(inst, INSTRUMENT_SNAP_PX, stageScale));
+  const band = edgeBand(inst, INSTRUMENT_SNAP_PX, stageScale);
+  const area = dragArea(inst, band);
+  // The set square's cut-out is a real hole: the board shows through and a pen can run round its inside.
+  const hole = inst.kind === 'setSquare' ? setSquareHole(inst) : null;
+  const holeArea = dragHole(inst, band);
   return (
     <>
-      <polygon
-        points={pointsAttr(outline)}
+      <path
+        d={ringPath(outline) + (hole ? ' ' + ringPath(hole) : '')}
+        fillRule="evenodd"
         fill={BODY_FILL}
         stroke={BODY_STROKE}
         strokeWidth={1.25}
@@ -444,9 +478,10 @@ function Body({ inst, px, stageScale, onPointerMove, onPointerEnd, startMove }: 
         pointerEvents="none"
         style={{ filter: `drop-shadow(0 ${px(2)}px ${px(4)}px rgba(15,23,42,0.18))` }}
       />
-      <polygon
+      <path
         data-hud="true"
-        points={pointsAttr(area)}
+        d={ringPath(area) + (holeArea ? ' ' + ringPath(holeArea) : '')}
+        fillRule="evenodd"
         fill="transparent"
         pointerEvents="all"
         style={{ cursor: 'grab', touchAction: 'none' }}
@@ -504,6 +539,42 @@ function Knob({
   );
 }
 
+/**
+ * Where an instrument's handles sit, in its local coordinates (`px` turns screen pixels into board units).
+ * The views draw them here and the options bar keeps clear of them.
+ */
+function handleSpots(inst: Instrument, px: (n: number) => number): { rotate: Vec; resize?: Vec } {
+  if (inst.kind === 'ruler') return { rotate: { x: inst.length + rulerMargin(inst) + px(22), y: inst.width / 2 } };
+  if (inst.kind === 'setSquare') {
+    return { rotate: { x: 0, y: -setSquareHeight(inst) - px(30) }, resize: { x: inst.size + px(28), y: 0 } };
+  }
+  const r = inst.radius;
+  return inst.full
+    ? { rotate: { x: 0, y: r * 0.45 }, resize: { x: 0, y: -r * 0.45 } }
+    : { rotate: { x: r * 0.72, y: px(40) }, resize: { x: -r * 0.72, y: px(40) } };
+}
+
+/** Two arrows pointing apart, drawn inside a resize knob. */
+function ResizeGlyph({ px, angle = 0 }: { px: (n: number) => number; angle?: number }) {
+  const r = px(5.5);
+  const h = px(2.5);
+  return (
+    <g
+      pointerEvents="none"
+      stroke="#ffffff"
+      strokeWidth={1.75}
+      fill="none"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      transform={`rotate(${angle})`}
+    >
+      <path d={`M ${-r} 0 L ${r} 0`} vectorEffect="non-scaling-stroke" />
+      <path d={`M ${-r + h} ${-h} L ${-r} 0 L ${-r + h} ${h}`} vectorEffect="non-scaling-stroke" />
+      <path d={`M ${r - h} ${-h} L ${r} 0 L ${r - h} ${h}`} vectorEffect="non-scaling-stroke" />
+    </g>
+  );
+}
+
 /** A curved arrow drawn inside a rotate knob. */
 function RotateGlyph({ px }: { px: (n: number) => number }) {
   const r = px(5.5);
@@ -541,7 +612,7 @@ function InstrumentGroup({
       role="group"
       tabIndex={0}
       aria-label={instrumentLabel(inst)}
-      className="outline-none focus-visible:[&>polygon:first-child]:stroke-amber-500"
+      className="outline-none focus-visible:[&>path:first-child]:stroke-amber-500"
       transform={`translate(${inst.x} ${inst.y}) rotate(${inst.rotation})`}
       onKeyDown={onInstrumentKey(inst.kind)}
       style={{ pointerEvents: 'none' }}
@@ -626,7 +697,7 @@ function RulerView(props: ViewProps & { inst: RulerInstrument }) {
         />
       </g>
       <Knob
-        at={{ x: inst.length + m + px(22), y: w / 2 }}
+        at={handleSpots(inst, px).rotate}
         r={13}
         px={px}
         fill="#2563eb"
@@ -649,24 +720,19 @@ function SetSquareView(props: ViewProps & { inst: SetSquareInstrument }) {
   const up = rulerTicks(h * 0.92, inst.unit, stageScale);
   const len = (level: number) => Math.min(inst.size * 0.06, px(16)) * (TICK_LENGTHS[level] / TICK_LENGTHS[0]);
   const font = px(10.5);
-  const centre = instrumentPivot(inst);
-  const hole = instrumentOutline(inst).map((p) => ({
-    x: centre.x + (p.x - centre.x) * 0.42,
-    y: centre.y + (p.y - centre.y) * 0.42,
-  }));
+  // The units label sits on the rim, halfway between the long edge and the cut-out.
+  const holeTop = setSquareHole(inst)[2];
+  const hyp = Math.hypot(inst.size, h);
+  const unitAt = {
+    x: (inst.size / 2 + holeTop.x + (inst.size - holeTop.x) * 0.5) / 2,
+    y: (-h / 2 + holeTop.y + (0 - holeTop.y) * 0.5) / 2,
+  };
+  const unitAngle = (-Math.atan2(h, inst.size) * 180) / Math.PI;
   const corner = Math.min(px(14), inst.size * 0.06);
   const [far, top] = inst.variant === '45' ? ['45°', '45°'] : ['30°', '60°'];
   return (
     <InstrumentGroup inst={inst} onInstrumentKey={onInstrumentKey}>
       <Body {...props} inst={inst} />
-      <polygon
-        points={pointsAttr(hole)}
-        fill="rgba(255,255,255,0.35)"
-        stroke={BODY_STROKE}
-        strokeWidth={1}
-        vectorEffect="non-scaling-stroke"
-        pointerEvents="none"
-      />
       <g pointerEvents="none" stroke={TICK}>
         {along.map((t) => (
           <line
@@ -718,23 +784,35 @@ function SetSquareView(props: ViewProps & { inst: SetSquareInstrument }) {
         <text x={inst.size * 0.035} y={-h * 0.8} fill="#0369a1" fontSize={px(10)}>
           {top}
         </text>
-        <text x={centre.x} y={centre.y + font * 0.35} fill="#0369a1" fontSize={px(10)} textAnchor="middle">
-          {UNIT_LABELS[inst.unit]}
-        </text>
+        {hyp * stageScale > 160 && (
+          <text
+            x={unitAt.x}
+            y={unitAt.y}
+            transform={`rotate(${unitAngle} ${unitAt.x} ${unitAt.y})`}
+            dominantBaseline="middle"
+            fill="#0369a1"
+            fontSize={px(10)}
+            textAnchor="middle"
+          >
+            {UNIT_LABELS[inst.unit]}
+          </text>
+        )}
       </g>
       <Knob
-        at={{ x: inst.size + px(28), y: 0 }}
-        r={9}
+        at={handleSpots(inst, px).resize!}
+        r={11}
         px={px}
-        fill="#0369a1"
+        fill="#0f766e"
         label="Resize set square"
         cursor="ew-resize"
         onPointerDown={startHandle('setSquare', 'size')}
         onPointerMove={onPointerMove}
         onPointerEnd={onPointerEnd}
-      />
+      >
+        <ResizeGlyph px={px} />
+      </Knob>
       <Knob
-        at={{ x: 0, y: -h - px(30) }}
+        at={handleSpots(inst, px).rotate}
         r={13}
         px={px}
         fill="#2563eb"
@@ -933,7 +1011,20 @@ function ProtractorView(
         />
       </g>
       <Knob
-        at={inst.full ? { x: 0, y: r * 0.45 } : { x: r * 0.72, y: px(40) }}
+        at={handleSpots(inst, px).resize!}
+        r={11}
+        px={px}
+        fill="#0f766e"
+        label="Resize protractor"
+        cursor="nwse-resize"
+        onPointerDown={startHandle('protractor', 'radius')}
+        onPointerMove={onPointerMove}
+        onPointerEnd={onPointerEnd}
+      >
+        <ResizeGlyph px={px} angle={inst.full ? 90 : 45} />
+      </Knob>
+      <Knob
+        at={handleSpots(inst, px).rotate}
         r={13}
         px={px}
         fill="#2563eb"
@@ -969,23 +1060,84 @@ function InstrumentChip({
   onDrawAngle?: (inst: ProtractorInstrument) => void;
 }) {
   const { stageScale, stagePos, dimensions } = viewport;
-  const screen = instrumentOutline(inst).map((p) => {
+  // The bar's real size (it changes with its buttons), so it can sit clear of the instrument.
+  const [size, setSize] = useState({ w: inst.kind === 'protractor' ? 260 : 200, h: 38 });
+  const observerRef = useRef<ResizeObserver | null>(null);
+  const barRef = useCallback((el: HTMLDivElement | null) => {
+    observerRef.current?.disconnect();
+    observerRef.current = null;
+    if (!el) return;
+    const measure = () => {
+      const w = el.offsetWidth;
+      const h = el.offsetHeight;
+      if (w && h) setSize((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
+    };
+    measure();
+    if (typeof ResizeObserver !== 'undefined') {
+      observerRef.current = new ResizeObserver(measure);
+      observerRef.current.observe(el);
+    }
+  }, []);
+  const toScreen = (p: Vec) => {
     const w = toWorld(inst, p);
     return { x: w.x * stageScale + stagePos.x, y: w.y * stageScale + stagePos.y };
-  });
-  const minX = Math.min(...screen.map((p) => p.x));
-  const maxX = Math.max(...screen.map((p) => p.x));
-  const minY = Math.min(...screen.map((p) => p.y));
-  const maxY = Math.max(...screen.map((p) => p.y));
+  };
+  const outline = instrumentOutline(inst).map(toScreen);
+  const minX = Math.min(...outline.map((p) => p.x));
+  const maxX = Math.max(...outline.map((p) => p.x));
+  const minY = Math.min(...outline.map((p) => p.y));
+  const maxY = Math.max(...outline.map((p) => p.y));
   // Off screen entirely: no bar (bring it back from the Measure menu).
   if (maxX < 0 || minX > dimensions.width || maxY < 0 || minY > dimensions.height) return null;
-  const chipWidth = inst.kind === 'protractor' ? 300 : 220;
-  const left = Math.max(8, Math.min(dimensions.width - chipWidth - 8, (minX + maxX) / 2 - chipWidth / 2));
-  const above = minY - 54;
-  const top = above >= 8 ? above : Math.min(dimensions.height - 44, maxY + 30);
+
+  // Sit the bar right beside the instrument, clear of its body and handles, however it is turned.
+  const px = (n: number) => n / stageScale;
+  const spots = handleSpots(inst, px);
+  const knobPad = 24;
+  const shape: Vec[] = [...outline];
+  for (const spot of [spots.rotate, spots.resize]) {
+    if (!spot) continue;
+    const c = toScreen(spot);
+    shape.push(
+      { x: c.x - knobPad, y: c.y - knobPad },
+      { x: c.x + knobPad, y: c.y - knobPad },
+      { x: c.x + knobPad, y: c.y + knobPad },
+      { x: c.x - knobPad, y: c.y + knobPad }
+    );
+  }
+  if (inst.kind === 'protractor') {
+    // The arm knobs ride just outside the rim, wherever the arms point.
+    const ring = (inst.radius + px(32)) / inst.radius;
+    for (const p of instrumentOutline(inst)) shape.push(toScreen({ x: p.x * ring, y: p.y * ring }));
+  }
+  const middle =
+    inst.kind === 'protractor'
+      ? toScreen(inst.full ? { x: 0, y: 0 } : { x: 0, y: -inst.radius / 2 })
+      : toScreen(instrumentPivot(inst));
+  const turn = (inst.rotation * Math.PI) / 180;
+  const directions: Vec[] = [
+    ...Array.from({ length: 16 }, (_, i) => ({
+      x: Math.cos((i * Math.PI) / 8),
+      y: Math.sin((i * Math.PI) / 8),
+    })),
+    // Straight off the instrument's sides.
+    { x: Math.sin(turn), y: -Math.cos(turn) },
+    { x: -Math.sin(turn), y: Math.cos(turn) },
+  ];
+  const centre = placeBeside(
+    convexHull(shape),
+    middle,
+    { w: size.w / 2, h: size.h / 2 },
+    10,
+    directions,
+    (d) => (d.y > 0.3 ? 24 : 0) // a little nudge toward above, all else equal
+  );
+  const left = Math.max(8, Math.min(dimensions.width - size.w - 8, centre.x - size.w / 2));
+  const top = Math.max(8, Math.min(dimensions.height - size.h - 8, centre.y - size.h / 2));
   const name = INSTRUMENT_NAMES[inst.kind];
   return (
     <div
+      ref={barRef}
       data-hud="true"
       role="toolbar"
       aria-label={`${name} options`}

@@ -738,7 +738,10 @@ export function useCanvasPointerTools({
     snapEdgeRef.current = null;
     if (kind !== 'palm' && instruments && INSTRUMENT_SNAP_TOOLS.has(strokeTool)) {
       const edge = instruments.findEdge(world, INSTRUMENT_SNAP_PX / stageScale);
-      if (edge) snapEdgeRef.current = { edge, offset: strokeWidth / 2 + 1 / stageScale };
+      // A straight line can't follow the protractor's curve, so the Line tool only uses straight edges.
+      if (edge && !(strokeTool === 'line' && edge.shape === 'arc')) {
+        snapEdgeRef.current = { edge, offset: strokeWidth / 2 + 1 / stageScale };
+      }
     }
     const start = snapToEdge(world);
 
