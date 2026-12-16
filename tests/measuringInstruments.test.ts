@@ -24,6 +24,7 @@ import {
   setSquareInradius,
   snapPointToEdge,
   snapRotation,
+  rulerMargin,
   toLocal,
   toWorld,
   type ArcEdge,
@@ -120,11 +121,23 @@ describe('poses', () => {
 });
 
 describe('edges and snapping', () => {
-  it('gives a ruler two long edges with outward normals', () => {
+  it('gives a ruler four edges, long sides and short ends, with outward normals', () => {
     const edges = lines(ruler());
-    assert.equal(instrumentEdges(ruler()).length, 2);
+    assert.equal(instrumentEdges(ruler()).length, 4);
     close(edges[0].normal.y, -1); // top edge faces up
     close(edges[1].normal.y, 1); // bottom edge faces down
+    close(edges[2].normal.x, -1); // left end faces left
+    close(edges[3].normal.x, 1); // right end faces right
+  });
+
+  it("lets the pen trace a turned ruler's short end", () => {
+    const r = ruler({ rotation: 40 });
+    const end = toWorld(r, { x: r.length + rulerMargin(r), y: r.width / 2 });
+    const edge = findSnapEdge([r], { x: end.x + 4, y: end.y + 2 }, 20);
+    assert.ok(edge && edge.shape === 'line');
+    const local = toLocal(r, snapPointToEdge(edge, { x: end.x + 4, y: end.y + 2 }, 3));
+    close(local.x, r.length + rulerMargin(r) + 3, 0.2);
+    assert.ok(local.y >= 0 && local.y <= r.width);
   });
 
   it('gives each set square three outside edges facing out and three cut-out edges facing into the hole', () => {
@@ -245,6 +258,9 @@ describe('edges and snapping', () => {
     const ys = area.map((p) => p.y);
     close(Math.min(...ys), band);
     close(Math.max(...ys), r.width - band);
+    const xs = area.map((p) => p.x);
+    close(Math.min(...xs), -rulerMargin(r) + band);
+    close(Math.max(...xs), r.length + rulerMargin(r) - band);
 
     const sq = setSquare();
     const sqBand = edgeBand(sq, 20, 1);
