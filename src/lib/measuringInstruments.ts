@@ -58,13 +58,29 @@ export interface ProtractorInstrument extends Pose {
 
 export type Instrument = RulerInstrument | SetSquareInstrument | ProtractorInstrument;
 
-/** A straight edge a pen can run along, in world units. `normal` points out of the instrument. */
-export interface InstrumentEdge {
+/** A straight edge a pen can run along, in world units. `normal` points away from the plastic. */
+export interface LineEdge {
+  shape: 'line';
   kind: InstrumentKind;
   a: Vec;
   b: Vec;
   normal: Vec;
 }
+
+/**
+ * A curved edge (the protractor's rim), in world units. It runs clockwise on screen from the angle `from` for
+ * `sweep` degrees (angles as `atan2` on the board, whose y axis points down). The plastic is inside the circle.
+ */
+export interface ArcEdge {
+  shape: 'arc';
+  kind: InstrumentKind;
+  center: Vec;
+  radius: number;
+  from: number;
+  sweep: number;
+}
+
+export type InstrumentEdge = LineEdge | ArcEdge;
 
 /** Board units per inch at the default worksheet import size, and per board grid square. */
 export const UNITS_PER_INCH = 288;
@@ -143,6 +159,23 @@ export function rulerMargin(inst: RulerInstrument): number {
 
 export function setSquareHeight(inst: SetSquareInstrument): number {
   return inst.variant === '45' ? inst.size : inst.size * Math.tan(30 * RAD);
+}
+
+/** How big the set square's cut-out is, as a share of the triangle (scaled about the point inside it). */
+export const SET_SQUARE_HOLE = 0.4;
+
+/** Radius of the largest circle inside the set square; its centre is at (r, -r) in local coordinates. */
+export function setSquareInradius(inst: SetSquareInstrument): number {
+  const h = setSquareHeight(inst);
+  return (inst.size * h) / (inst.size + h + Math.hypot(inst.size, h));
+}
+
+/** The triangular cut-out in the middle of the set square, local coordinates (same corner order as the outline). */
+export function setSquareHole(inst: SetSquareInstrument, grow = 0): Vec[] {
+  const r = setSquareInradius(inst);
+  const k = Math.max(0, (SET_SQUARE_HOLE * r + grow) / r);
+  const c = { x: r, y: -r };
+  return instrumentOutline(inst).map((p) => ({ x: c.x + (p.x - c.x) * k, y: c.y + (p.y - c.y) * k }));
 }
 
 /** The instrument's outline in local coordinates (convex, protractor arcs as short segments). */
@@ -243,17 +276,64 @@ function outwardNormal(a: Vec, b: Vec, inside: Vec): Vec {
   return n;
 }
 
-/** The instrument's pen edges in world coordinates. */
+/**
+ * The instrument's pen edges in world coordinates: the outside edges, the inside of the set square's cut-out
+ * (ink goes into the hole), and the protractor's curved rim.
+ */
 export function instrumentEdges(inst: Instrument): InstrumentEdge[] {
   const inside = inst.kind === 'protractor' ? { x: 0, y: -inst.radius / 2 } : centroid(instrumentOutline(inst));
-  return localEdges(inst).map(([a, b]) => {
-    const n = outwardNormal(a, b, inside);
-    return { kind: inst.kind, a: toWorld(inst, a), b: toWorld(inst, b), normal: rotateVec(n, inst.rotation) };
+  const line = (a: Vec, b: Vec, n: Vec): LineEdge => ({
+    shape: 'line',
+    kind: inst.kind,
+    a: toWorld(inst, a),
+    b: toWorld(inst, b),
+    normal: rotateVec(n, inst.rotation),
   });
+  const edges: InstrumentEdge[] = localEdges(inst).map(([a, b]) => line(a, b, outwardNormal(a, b, inside)));
+  if (inst.kind === 'setSquare') {
+    const hole = setSquareHole(inst);
+    const r = setSquareInradius(inst);
+    for (let i = 0; i < hole.length; i++) {
+      const a = hole[i];
+      const b = hole[(i + 1) % hole.length];
+      const n = outwardNormal(a, b, { x: r, y: -r });
+      edges.push(line(a, b, { x: -n.x, y: -n.y }));
+    }
+  }
+  if (inst.kind === 'protractor') {
+    edges.push({
+      shape: 'arc',
+      kind: 'protractor',
+      center: toWorld(inst, { x: 0, y: 0 }),
+      radius: inst.radius,
+      from: inst.full ? inst.rotation : inst.rotation - 180,
+      sweep: inst.full ? 360 : 180,
+    });
+  }
+  return edges;
 }
 
-/** Distance from `p` to the edge segment, and where along it (0..1) the nearest point is. */
+/** Where along an arc edge (degrees from its start, 0..sweep) the point nearest `p` is. */
+function arcAngle(edge: ArcEdge, p: Vec): number {
+  const deg = (Math.atan2(p.y - edge.center.y, p.x - edge.center.x) * 180) / Math.PI;
+  const along = normalizeDeg(deg - edge.from);
+  if (edge.sweep >= 360 || along <= edge.sweep) return along;
+  // Past the end: go to whichever end is closer round the circle.
+  return along - edge.sweep < 360 - along ? edge.sweep : 0;
+}
+
+function arcPoint(edge: ArcEdge, along: number, radius: number): Vec {
+  const a = ((edge.from + along) * Math.PI) / 180;
+  return { x: edge.center.x + Math.cos(a) * radius, y: edge.center.y + Math.sin(a) * radius };
+}
+
+/** Distance from `p` to the edge, and where along it (0..1) the nearest point is. */
 export function edgeDistance(edge: InstrumentEdge, p: Vec): { distance: number; t: number } {
+  if (edge.shape === 'arc') {
+    const along = arcAngle(edge, p);
+    const q = arcPoint(edge, along, edge.radius);
+    return { distance: Math.hypot(p.x - q.x, p.y - q.y), t: along / edge.sweep };
+  }
   const dx = edge.b.x - edge.a.x;
   const dy = edge.b.y - edge.a.y;
   const len2 = dx * dx + dy * dy || 1;
@@ -284,6 +364,10 @@ export function findSnapEdge(instruments: Instrument[], p: Vec, tolerance: numbe
  * length), pushed `offset` world units outside it so the ink sits beside the instrument, like a real pen.
  */
 export function snapPointToEdge(edge: InstrumentEdge, p: Vec, offset: number): Vec {
+  if (edge.shape === 'arc') {
+    const q = arcPoint(edge, arcAngle(edge, p), edge.radius + offset);
+    return { x: Number(q.x.toFixed(1)), y: Number(q.y.toFixed(1)) };
+  }
   const { t } = edgeDistance(edge, p);
   return {
     x: Number((edge.a.x + t * (edge.b.x - edge.a.x) + edge.normal.x * offset).toFixed(1)),
@@ -296,9 +380,9 @@ export function edgeBand(inst: Instrument, screenBand: number, stageScale: numbe
   const band = screenBand / Math.max(stageScale, 0.0001);
   if (inst.kind === 'ruler') return Math.min(band, inst.width * 0.3);
   if (inst.kind === 'setSquare') {
-    const h = setSquareHeight(inst);
-    const inradius = (inst.size * h) / (inst.size + h + Math.hypot(inst.size, h));
-    return Math.min(band, inradius * 0.45);
+    // The rim between the outside and the cut-out needs a band on both sides and some plastic to grab between.
+    const rim = (1 - SET_SQUARE_HOLE) * setSquareInradius(inst);
+    return Math.min(band, rim * 0.3);
   }
   return Math.min(band, inst.radius * 0.18);
 }
@@ -324,16 +408,22 @@ export function dragArea(inst: Instrument, band: number): Vec[] {
       ([pa, pb]) =>
         Math.abs(pa.x - a.x) + Math.abs(pa.y - a.y) < 1e-6 && Math.abs(pb.x - b.x) + Math.abs(pb.y - b.y) < 1e-6
     );
-  // The protractor's baseline is not an outline side (the outline is its arc), so pull the arc ends up instead.
+  // The protractor: pull the rim in by the band (a pen traces round it) and lift the baseline by it.
   if (inst.kind === 'protractor') {
-    if (inst.full) return outline;
-    return outline.filter((p) => -p.y >= band).length >= 3
-      ? [
-          { x: Math.sqrt(Math.max(0, inst.radius ** 2 - band ** 2)), y: -band },
-          ...outline.filter((p) => -p.y > band),
-          { x: -Math.sqrt(Math.max(0, inst.radius ** 2 - band ** 2)), y: -band },
-        ]
-      : outline;
+    const r = Math.max(inst.radius - band, inst.radius * 0.5);
+    const steps = inst.full ? 96 : 48;
+    if (inst.full) {
+      return Array.from({ length: steps }, (_, i) => {
+        const a = (i / steps) * 2 * Math.PI;
+        return { x: Math.cos(a) * r, y: -Math.sin(a) * r };
+      });
+    }
+    const lift = Math.min(band, r * 0.5);
+    const a0 = Math.asin(lift / r);
+    return Array.from({ length: steps + 1 }, (_, i) => {
+      const a = a0 + (i / steps) * (Math.PI - 2 * a0);
+      return { x: Math.cos(a) * r, y: -Math.sin(a) * r };
+    });
   }
   const n = outline.length;
   const lines = outline.map((a, i) => {
@@ -349,6 +439,14 @@ export function dragArea(inst: Instrument, band: number): Vec[] {
     result.push(lineIntersect(prev.p, prev.d, cur.p, cur.d) || outline[i]);
   }
   return result;
+}
+
+/**
+ * The see-through part of the set square's cut-out, grown by `band` so touches beside its edges reach the
+ * board and a pen there runs along the inside. Null for other instruments.
+ */
+export function dragHole(inst: Instrument, band: number): Vec[] | null {
+  return inst.kind === 'setSquare' ? setSquareHole(inst, band) : null;
 }
 
 export interface Tick {
@@ -475,4 +573,82 @@ export function createInstrument(
   }
   const radius = Math.max(40, fit * 0.32);
   return { kind, radius, full: false, armA: 0, armB: 60, x: cx, y: cy + radius / 2, rotation: 0 };
+}
+
+/** Convex hull of a point set (counterclockwise in y-down screen terms), for placing things beside a shape. */
+export function convexHull(points: Vec[]): Vec[] {
+  const pts = [...points].sort((a, b) => a.x - b.x || a.y - b.y);
+  if (pts.length < 3) return pts;
+  const cross = (o: Vec, a: Vec, b: Vec) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+  const lower: Vec[] = [];
+  for (const p of pts) {
+    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop();
+    lower.push(p);
+  }
+  const upper: Vec[] = [];
+  for (let i = pts.length - 1; i >= 0; i--) {
+    const p = pts[i];
+    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop();
+    upper.push(p);
+  }
+  return lower.slice(0, -1).concat(upper.slice(0, -1));
+}
+
+/**
+ * Where to centre a box of half-size `half` so it sits just clear of the convex shape `hull`, as close to
+ * `from` (a point inside the shape) as it can. Tries sliding out along each of `directions` (unit vectors) and
+ * keeps the shortest slide; `prefer` adds a cost per direction (e.g. to favour going up). All in one coordinate
+ * space, normally screen pixels.
+ */
+export function placeBeside(
+  hull: Vec[],
+  from: Vec,
+  half: { w: number; h: number },
+  gap: number,
+  directions: Vec[],
+  prefer: (d: Vec) => number = () => 0
+): Vec {
+  const axes: Vec[] = [
+    { x: 1, y: 0 },
+    { x: 0, y: 1 },
+  ];
+  for (let i = 0; i < hull.length; i++) {
+    const a = hull[i];
+    const b = hull[(i + 1) % hull.length];
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    if (len > 1e-9) axes.push({ x: (b.y - a.y) / len, y: -(b.x - a.x) / len });
+  }
+  const spans = axes.map((ax) => {
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (const p of hull) {
+      const v = p.x * ax.x + p.y * ax.y;
+      lo = Math.min(lo, v);
+      hi = Math.max(hi, v);
+    }
+    return { ax, lo, hi, e: half.w * Math.abs(ax.x) + half.h * Math.abs(ax.y) };
+  });
+  let best = from;
+  let bestScore = Infinity;
+  for (const d of directions) {
+    // The box clears the shape once it is apart along any one axis; take the first axis that parts.
+    let t = Infinity;
+    for (const { ax, lo, hi, e } of spans) {
+      const c = from.x * ax.x + from.y * ax.y;
+      const v = d.x * ax.x + d.y * ax.y;
+      if (c - e >= hi + gap || c + e <= lo - gap) {
+        t = 0;
+        break;
+      }
+      if (v > 1e-9) t = Math.min(t, (hi + gap + e - c) / v);
+      else if (v < -1e-9) t = Math.min(t, (lo - gap - e - c) / v);
+    }
+    if (!Number.isFinite(t)) continue;
+    const score = t + prefer(d);
+    if (score < bestScore) {
+      bestScore = score;
+      best = { x: from.x + d.x * t, y: from.y + d.y * t };
+    }
+  }
+  return best;
 }
