@@ -126,6 +126,12 @@ interface Props {
   /** Ruler, set square and protractor (open and put away). */
   instruments: Pick<MeasuringInstruments, 'instruments' | 'toggle'>;
 }
+/** Width of the color group with the longest palette: each swatch and the color wheel are 18 px, 4 px apart. */
+const SWATCH_GROUP_MIN_WIDTH = (() => {
+  const most = Math.max(...(['pen', 'hl', 'cover'] as const).map((mode) => getPaletteColors(mode).length));
+  return (most + 1) * 18 + most * 4;
+})();
+
 /**
  * Text that always takes the width of its longest value, so switching tools or statuses never changes a group's
  * width and makes the wrapping toolbar reflow. The longest value is drawn invisibly by CSS (no extra DOM text).
@@ -906,8 +912,9 @@ export function CanvasToolbar({
             </div>
           )}
 
-          {/* OverBoard Mode-Aware Color Swatches + Custom Color Picker */}
-          <div className="flex items-center gap-1">
+          {/* OverBoard Mode-Aware Color Swatches + Custom Color Picker (as wide as the longest palette, so switching
+              to the highlighter's shorter palette doesn't repack the bar) */}
+          <div className="flex items-center gap-1" style={{ minWidth: SWATCH_GROUP_MIN_WIDTH }}>
             {activeSwatches.map((sw) => {
               const activeTargetColor = editingNote ? editingNote.color : color;
               const isSelected = activeTargetColor.toLowerCase() === sw.color.toLowerCase() && tool !== 'eraser';
