@@ -544,7 +544,7 @@ function Knob({
  * The views draw them here and the options bar keeps clear of them.
  */
 function handleSpots(inst: Instrument, px: (n: number) => number): { rotate: Vec; resize?: Vec } {
-  if (inst.kind === 'ruler') return { rotate: { x: inst.length + rulerMargin(inst) + px(22), y: inst.width / 2 } };
+  if (inst.kind === 'ruler') return { rotate: { x: inst.length + rulerMargin(inst) + px(36), y: inst.width / 2 } };
   if (inst.kind === 'setSquare') {
     return { rotate: { x: 0, y: -setSquareHeight(inst) - px(30) }, resize: { x: inst.size + px(28), y: 0 } };
   }
