@@ -220,11 +220,12 @@ export function TeacherClassroomBar({
       {isTeacher ? (
         <div
           className={cn(
-            'oh-teacher-bar px-2.5 py-1 border-b border-amber-300/90 flex flex-wrap items-center justify-between gap-1.5 z-10',
+            'oh-teacher-bar px-2.5 py-1 border-b border-amber-300/90 flex flex-wrap items-center gap-1.5 text-xs text-amber-900 z-10',
             toolbarCollapsed && 'hidden'
           )}
         >
-          <div className="flex flex-wrap items-center gap-1.5 text-xs text-amber-900">
+          {/* `contents` lets every control below join one wrapping strip, so the bar fills its width at any size */}
+          <div className="contents">
             <button
               type="button"
               onClick={() => setBarCollapsed((v) => !v)}
@@ -609,9 +610,9 @@ export function TeacherClassroomBar({
             )}
           </div>
 
-          {/* Wraps: without it, anything past the right edge (Ink by, Clear Ink on a 1366 px Chromebook) was cut off. */}
+          {/* Wraps with the rest: without it, anything past the right edge (Ink by, Clear Ink on a 1366 px Chromebook) was cut off. */}
           {!barCollapsed && (
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="contents">
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
