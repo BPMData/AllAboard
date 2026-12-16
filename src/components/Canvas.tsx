@@ -27,6 +27,7 @@ import {
 import { computeNotesGone, getSelectionBounds, isSeeThroughHighlight, traceHollowTipShape } from '../lib/inkCore';
 import type { PageRange } from '../lib/pageRange';
 import type { RoundVariants } from '../lib/roundVariants';
+import { protractorAngleInk, type ProtractorInstrument } from '../lib/measuringInstruments';
 import { authorKeyOf, summarizeSelectionAuthors } from '../lib/selectionAuthors';
 import type { ClientToServerEvents, ServerToClientEvents } from '../lib/socketContract';
 import { hasNameStamp } from '../lib/stamps';
@@ -74,6 +75,7 @@ import {
 import { CanvasToolbar } from './canvas/CanvasToolbar';
 import { CanvasViewportOverlays } from './canvas/CanvasViewportOverlays';
 import { InkLayer, MultiplyHighlightLayer, UNFOCUSED_INK_OPACITY, WorksheetPageNode } from './canvas/KonvaLayers';
+import { MeasuringInstrumentsOverlay, useMeasuringInstruments } from './canvas/MeasuringInstruments';
 import { createCanvasElementRenderer } from './canvas/renderCanvasElement';
 import { TeacherClassroomBar } from './canvas/TeacherClassroomBar';
 import { useCanvasHistory } from './canvas/useCanvasHistory';
@@ -371,6 +373,9 @@ export default function Canvas({
     fitElementsAndBackgroundInView,
     handleWheel,
   } = viewport;
+
+  // Ruler, set square and protractor: local to this person, never sent to the room.
+  const measuring = useMeasuringInstruments({ stageScale, stagePos, dimensions });
 
   const interaction = useCanvasInteractionState();
   const {
@@ -821,7 +826,31 @@ export default function Canvas({
     selection: { selectedElements, selectionBounds },
     toolState: { tool, effectiveTool, setTool },
     setShowHotkeysModal,
+    instruments: { findEdge: measuring.findEdge },
   });
+
+  // The protractor's "Draw angle": both arms as straight lines plus the arc between them, one undo step.
+  const { penColor, penWidth } = toolSettings;
+  const handleDrawProtractorAngle = useCallback(
+    (inst: ProtractorInstrument) => {
+      if (!canDraw) return;
+      const { rays, arc } = protractorAngleInk(inst);
+      const now = Date.now();
+      const newId = () => Math.random().toString(36).substring(2, 11);
+      const base = { boardId: activeBoardId, userId, userName, color: penColor, strokeWidth: penWidth };
+      const items: CanvasElement[] = rays.map((points, i) => ({
+        ...base,
+        id: newId(),
+        tool: 'line' as const,
+        points,
+        timestamp: now + i,
+      }));
+      if (arc.length >= 4) items.push({ ...base, id: newId(), tool: 'solid', points: arc, timestamp: now + 2 });
+      recordUndo({ kind: 'add', items });
+      onElementsBatchAdd(items, activeBoardId);
+    },
+    [canDraw, activeBoardId, userId, userName, penColor, penWidth, recordUndo, onElementsBatchAdd]
+  );
   const { commitEditingNote } = noteSelection;
 
   // Auto-fit when switching between sub-boards
@@ -1010,6 +1039,7 @@ export default function Canvas({
         status={{ myStatus, myStatusOption, onSetStatus }}
         clearMine={{ elements, allGoneNoteIds, setSelectedIds, onClearMine }}
         room={{ roomId, onReportProblem, handleExportPNG }}
+        instruments={measuring}
       />
 
       {/* Teacher Classroom Moderation, Breakout Switchboard & Worksheet Deck OR Student Sub-Board Bar */}
@@ -1442,6 +1472,13 @@ export default function Canvas({
             )}
           </Layer>
         </Stage>
+
+        <MeasuringInstrumentsOverlay
+          instruments={measuring}
+          viewport={viewport}
+          pointer={{ worldPos, effectiveTool, pointerOverCanvas, canDraw }}
+          onDrawAngle={canDraw ? handleDrawProtractorAngle : undefined}
+        />
 
         <CanvasViewportOverlays
           viewport={viewport}
